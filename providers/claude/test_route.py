@@ -823,6 +823,10 @@ class LogWithoutAHintTests(unittest.TestCase):
         self.assertIn("the follow-up ones included", opus)
         self.assertIn("`SendMessage`", opus)
         self.assertIn("never re-run a query you have already delegated", opus)
+        # Only logs of something that runs are delegated. A test or build log
+        # is already in the main session, so a subagent would only add cost.
+        self.assertIn("the log lines of a running service or agent", opus)
+        self.assertIn("such as a test or build log, is not log work", opus)
         self.assertNotIn("{{", opus)
 
 
