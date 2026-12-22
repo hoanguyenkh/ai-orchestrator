@@ -355,7 +355,7 @@ class RouteTests(unittest.TestCase):
         self.assertIn("Pushing and opening a pull request are not implied by a commit", release)
         self.assertIn("Commit only.", release)
         self.assertIn("Do not push. Do not open a pull request.", release)
-        self.assertIn("stop and ask the main {{Main}} session for them", release)
+        self.assertIn("stop and ask the main session for them", release)
         # Commit, push, pull request, and an optional merge share one budget.
         self.assertIn("maxTurns: 25\n", release)
         self.assertIn("Report after each step that changed the repository or the remote", release)
@@ -615,35 +615,45 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(cfg["mainEffort"], "low")
             self.assertEqual(cfg["subagentModel"], "haiku")
 
-    def test_skill_renders_for_opus_and_sonnet(self):
+    def test_skill_reads_the_same_for_opus_and_sonnet(self):
         raw = (Path(__file__).resolve().parent / "skill" / "SKILL.md").read_text(encoding="utf-8")
         opus = render_text(raw, "opus", "high")
-        sonnet = render_text(raw, "sonnet", "high")
-        self.assertIn("main Opus session", opus)
-        self.assertIn('"model": "opus"', opus)
+        # The skill says "the main session" and never names its model, so one
+        # text is right whichever model the session runs on.
+        self.assertEqual(opus, render_text(raw, "sonnet", "high"))
+        self.assertIn("do the work in the main session", opus)
         self.assertIn("`tier-plan`", opus)
         self.assertNotIn("fix, review", opus)
         self.assertIn("fetches the logs and returns the lines only", opus)
         self.assertIn("commits the named paths, pushes, and opens the pull request", opus)
         self.assertIn("merge only when the prompt asks to merge", opus)
         self.assertIn("`tier-haiku-release`", opus)
+        self.assertNotIn("tier-sonnet", opus)
         self.assertNotIn("{{", opus)
-        self.assertIn("main Sonnet session", sonnet)
-        self.assertIn("`tier-plan`", sonnet)
-        self.assertNotIn("tier-sonnet", sonnet)
-        self.assertNotIn("{{", sonnet)
 
-    def test_agent_templates_render_the_main_model(self):
+    def test_agent_files_do_not_name_the_main_model(self):
         root = Path(__file__).resolve().parent / "agents"
         for name in ("tier-plan.md", "tier-haiku.md", "tier-haiku-release.md", "Explore.md"):
-            rendered = render_text((root / name).read_text(encoding="utf-8"), "opus", "high")
-            self.assertNotIn("{{", rendered)
-            self.assertIn("Opus", rendered)
-        # A leftover "Sonnet" would mean an unrendered {{Main}} or a stale
-        # tier-sonnet reference. Explore names Sonnet as its own pinned model.
-        for name in ("tier-plan.md", "tier-haiku.md", "tier-haiku-release.md"):
-            rendered = render_text((root / name).read_text(encoding="utf-8"), "opus", "high")
-            self.assertNotIn("Sonnet", rendered, name)
+            text = (root / name).read_text(encoding="utf-8")
+            for stale in ("{{", "Opus", "Sonnet"):
+                self.assertNotIn(stale, text, name)
+
+    def test_render_fills_every_placeholder(self):
+        self.assertEqual(
+            render_text("{{Main}} {{main_model}} {{main_effort}}", "sonnet", "high"),
+            "Sonnet sonnet high",
+        )
+
+    def test_log_agent_is_told_bash_is_for_reading(self):
+        # Only the write tools are denied, so the text must not claim that the
+        # agent is unable to change files.
+        text = (Path(__file__).resolve().parent / "agents" / "tier-haiku.md").read_text(encoding="utf-8")
+        self.assertIn("use them only to read: do not change files or services", text)
+        self.assertNotIn("cannot change files", text)
+
+    def test_release_agent_is_offered_for_a_merge(self):
+        text = (Path(__file__).resolve().parent / "agents" / "tier-haiku-release.md").read_text(encoding="utf-8")
+        self.assertIn("to merge\n  an open pull request", text.split("---")[1])
 
     def test_explore_searches_on_sonnet_at_high_effort(self):
         explore = (Path(__file__).resolve().parent / "agents" / "Explore.md").read_text(encoding="utf-8")
